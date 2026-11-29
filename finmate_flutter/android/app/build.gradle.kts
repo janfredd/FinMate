@@ -35,6 +35,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Disable R8 minification/shrinking to avoid missing optional
+            // ML Kit language classes during release builds.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
