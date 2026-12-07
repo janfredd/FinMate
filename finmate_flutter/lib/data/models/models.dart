@@ -24,20 +24,28 @@ class Category {
 }
 
 class Budget {
-  final String id, categoryId;
-  final double amount, spent, pct;
-  final String period, startDate, endDate;
-  final String? categoryName;
-  Budget({required this.id, required this.categoryId, required this.amount,
+  final String id;
+  final String? categoryId;
+  final double amount, spent, pct, savedAmount;
+  final String period, startDate, endDate, budgetType;
+  final String? categoryName, title;
+  Budget({required this.id, this.categoryId, required this.amount,
     this.spent = 0, this.pct = 0, required this.period,
-    required this.startDate, required this.endDate, this.categoryName});
+    required this.startDate, required this.endDate, this.categoryName,
+    this.budgetType = 'expense', this.title, this.savedAmount = 0});
+  bool get isSavings => budgetType == 'savings';
+  String get displayName =>
+      (isSavings ? title : categoryName) ?? title ?? categoryName ?? 'Tanpa nama';
   factory Budget.fromJson(Map<String, dynamic> j) => Budget(
     id: j['id'], categoryId: j['category_id'],
     amount: (j['amount'] as num).toDouble(),
     spent: (j['spent'] as num?)?.toDouble() ?? 0,
     pct: (j['pct'] as num?)?.toDouble() ?? 0,
     period: j['period'], startDate: j['start_date'], endDate: j['end_date'],
-    categoryName: j['category_name']);
+    categoryName: j['category_name'],
+    budgetType: (j['budget_type'] ?? 'expense').toString(),
+    title: j['title'],
+    savedAmount: (j['saved_amount'] as num?)?.toDouble() ?? 0);
 }
 
 class Summary {

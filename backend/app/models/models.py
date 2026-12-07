@@ -45,11 +45,16 @@ class Budget(Base):
     __tablename__ = "budgets"
     id = Column(PG_UUID(as_uuid=False), primary_key=True, default=_uuid)
     user_id = Column(PG_UUID(as_uuid=False), ForeignKey("users.id"), nullable=False, index=True)
-    category_id = Column(PG_UUID(as_uuid=False), ForeignKey("categories.id"), nullable=False)
+    category_id = Column(PG_UUID(as_uuid=False), ForeignKey("categories.id"), nullable=True)
     amount = Column(Numeric(14, 2), nullable=False)
     period = Column(Text, default="monthly")  # monthly | weekly
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
+    budget_type = Column(Text, nullable=False, default="expense",
+                         server_default="expense")  # expense | savings
+    title = Column(Text, nullable=True)  # goal name for savings budgets
+    saved_amount = Column(Numeric(14, 2), nullable=False, default=0,
+                          server_default="0")  # manually tracked savings
 
 class OAuthToken(Base):
     __tablename__ = "oauth_tokens"

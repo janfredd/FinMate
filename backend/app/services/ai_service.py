@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from datetime import date, timedelta
 from app.core.config import settings
-from app.models.models import Transaction, Category, Insight
+from app.models.models import Transaction, Category, Insight, Budget, User
+from app.services.budget_service import spend_for
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_TIMEOUT = 60
@@ -34,7 +35,10 @@ SYSTEM_PROMPT = (
     "Tulis nominal dengan format Rp dan pemisah ribuan (contoh: Rp1.250.000). "
     "Buat jawaban mudah dibaca: paragraf pendek (maksimal 3 baris), cukup 3-5 poin atau "
     "3-4 paragraf, jangan bertele-tele. Emoji maksimal 1-2 dan hanya kalau terasa natural. "
-    "Gunakan hanya data dari konteks transaksi; jangan mengarang angka atau transaksi. "
+    "Gunakan hanya data dari konteks keuangan pengguna (profil, ringkasan, budget "
+    "pengeluaran, budget tabungan, kategori, dan transaksi); jangan mengarang angka. "
+    "Kalau pengguna bertanya soal budget atau tabungan, jawab memakai data budget yang "
+    "ada di konteks, termasuk sisa/terpakai dan target tabungan. "
     "Kalau data belum ada, bilang jujur dengan santai dan sarankan fitur FinMate yang "
     "bisa dipakai. Akhiri dengan satu saran praktis atau pertanyaan lanjutan."
 )
@@ -188,15 +192,82 @@ async def parse_voice_transaction(text: str) -> dict:
 
 
 def build_context(db: Session, user_id: str, limit: int = 100) -> str:
+    """Full financial snapshot so the assistant understands the whole app:
+    profile, totals, every budget/goal, categories, and recent transactions."""
+    user = db.query(User).filter_by(id=user_id).first()
+    cats = db.query(Category).all()
+    cat = {c.id: c.name for c in cats}
+    lines: list[str] = []
+
+    if user:
+        lines.append(
+            f"Profil pengguna: nama={user.name or '-'}, "
+            f"status={'Premium' if user.is_premium else 'Free'}, "
+            f"email={user.email}")
+
+    inc = db.query(func.coalesce(func.sum(Transaction.amount), 0)).filter(
+        Transaction.user_id == user_id, Transaction.type == "income").scalar() or 0
+    exp = db.query(func.coalesce(func.sum(Transaction.amount), 0)).filter(
+        Transaction.user_id == user_id, Transaction.type == "expense").scalar() or 0
+    inc, exp = float(inc), float(exp)
+    lines.append(
+        f"Ringkasan seluruh waktu: pemasukan={_format_rupiah(inc)}, "
+        f"pengeluaran={_format_rupiah(exp)}, "
+        f"saldo={_format_rupiah(inc - exp)}.")
+
+    budgets = (db.query(Budget).filter_by(user_id=user_id)
+               .order_by(Budget.start_date.desc()).all())
+    expense_budgets = [b for b in budgets
+                       if (b.budget_type or "expense") == "expense"]
+    savings_budgets = [b for b in budgets
+                       if (b.budget_type or "expense") == "savings"]
+
+    if expense_budgets:
+        lines.append("Budget pengeluaran pengguna:")
+        for b in expense_budgets:
+            spent = spend_for(db, user_id, b)
+            remaining = float(b.amount) - spent
+            pct = spent / float(b.amount) * 100 if float(b.amount) else 0
+            name = cat.get(b.category_id, "Tanpa kategori")
+            lines.append(
+                f"- {name}: batas={_format_rupiah(float(b.amount))}, "
+                f"terpakai={_format_rupiah(spent)} ({pct:.0f}%), "
+                f"sisa={_format_rupiah(remaining)}, "
+                f"periode={b.period}, {b.start_date} s/d {b.end_date}.")
+    else:
+        lines.append("Pengguna belum punya budget pengeluaran.")
+
+    if savings_budgets:
+        lines.append("Budget tabungan / target pengguna:")
+        for b in savings_budgets:
+            saved = float(b.saved_amount or 0)
+            target = float(b.amount)
+            remaining = max(0.0, target - saved)
+            pct = saved / target * 100 if target else 0
+            lines.append(
+                f"- {b.title or 'Tabungan'}: target={_format_rupiah(target)}, "
+                f"terkumpul={_format_rupiah(saved)} ({pct:.0f}%), "
+                f"kurang={_format_rupiah(remaining)}, "
+                f"target tanggal={b.end_date}.")
+    else:
+        lines.append("Pengguna belum punya budget tabungan.")
+
+    if cat:
+        lines.append("Kategori tersedia: " + ", ".join(sorted(cat.values())) + ".")
+
     txns = (db.query(Transaction).filter(Transaction.user_id == user_id)
             .order_by(Transaction.date.desc()).limit(limit).all())
-    if not txns:
-        return "Belum ada transaksi yang tercatat."
-    cat = {c.id: c.name for c in db.query(Category).all()}
-    lines = []
-    for t in txns:
-        lines.append(f"{t.date} | {t.type} | {float(t.amount):.2f} | "
-                     f"{cat.get(t.category_id, '-')} | {t.merchant or '-'} | {t.note or ''}")
+    if txns:
+        lines.append(
+            f"Transaksi terakhir (date | type | amount | category | merchant | note, "
+            f"maks {limit}):")
+        for t in txns:
+            lines.append(
+                f"{t.date} | {t.type} | {_format_rupiah(float(t.amount))} | "
+                f"{cat.get(t.category_id, '-')} | {t.merchant or '-'} | "
+                f"{t.note or ''}")
+    else:
+        lines.append("Belum ada transaksi yang tercatat.")
     return "\n".join(lines)
 
 

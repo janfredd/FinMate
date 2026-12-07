@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 from apscheduler.schedulers.background import BackgroundScheduler
 from app.core.config import settings
 from app.core.deps import Base, engine
@@ -13,6 +14,30 @@ from app.api.routers.insight import router as insight_router
 from app.api.routers.payment import router as payment_router
 
 scheduler = BackgroundScheduler()
+
+
+def _migrate_budget_columns():
+    """Add savings-budget columns to databases created by older versions."""
+    inspector = inspect(engine)
+    if "budgets" not in inspector.get_table_names():
+        return
+    existing = {c["name"] for c in inspector.get_columns("budgets")}
+    statements = []
+    if "budget_type" not in existing:
+        statements.append(
+            "ALTER TABLE budgets ADD COLUMN budget_type TEXT NOT NULL "
+            "DEFAULT 'expense'")
+    if "title" not in existing:
+        statements.append("ALTER TABLE budgets ADD COLUMN title TEXT")
+    if "saved_amount" not in existing:
+        statements.append(
+            "ALTER TABLE budgets ADD COLUMN saved_amount NUMERIC(14,2) "
+            "NOT NULL DEFAULT 0")
+    if statements:
+        with engine.begin() as conn:
+            for stmt in statements:
+                conn.execute(text(stmt))
+
 
 def _cron_import():
     # Cron: every 15 min import Gmail for all connected users.
@@ -32,6 +57,7 @@ def _cron_import():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _migrate_budget_columns()
     scheduler.add_job(_cron_import, "interval", minutes=15, id="gmail_import")
     scheduler.start()
     yield

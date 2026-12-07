@@ -33,8 +33,9 @@ async def ai_chat(body: ChatIn, uid: str = Depends(get_current_user_id),
         user.last_ai_message_date = today
 
     ctx = build_context(db, uid)
-    prompt = ("Konteks transaksi pengguna "
-              "(date | type | amount | category | merchant | note):\n"
+    prompt = ("Konteks lengkap keuangan pengguna dari aplikasi FinMate "
+              "(profil, ringkasan, budget pengeluaran, budget tabungan, "
+              "kategori, dan transaksi terakhir):\n"
               f"{ctx}\n\n"
               f"Pertanyaan pengguna: {body.question}")
     answer = await ask_ai(prompt)

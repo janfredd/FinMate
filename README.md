@@ -88,7 +88,9 @@ Gmail: `POST /oauth/gmail/connect`, `GET /oauth/gmail/callback`,
 Finance: `GET|POST /transactions`, `GET /transactions/search?q=&type=&category_id=&start=&end=`,
 `PUT|DELETE /transactions/{id}`, `GET|POST /categories`, `PUT /categories/{id}`.
 Insights: `GET /dashboard/summary`, `GET /dashboard/expense-breakdown`,
-`GET|POST /budgets`, `PUT /budgets/{id}`, `POST /ai/chat`, `GET /insights?refresh=true`.
+`GET|POST /budgets`, `PUT|DELETE /budgets/{id}` (expense budgets and
+savings goals via `budget_type=savings`), `GET /transactions/export` (CSV,
+Premium), `POST /ai/chat`, `GET /insights?refresh=true`.
 
 ## Performance / security / privacy
 

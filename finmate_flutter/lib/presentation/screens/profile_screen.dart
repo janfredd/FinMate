@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/ui_kit.dart';
@@ -371,23 +373,30 @@ class _ExportTileState extends ConsumerState<_ExportTile> {
     setState(() => _busy = true);
     try {
       final csv = await ref.read(apiProvider).exportTransactionsCsv();
-      final file =
-          File('${Directory.systemTemp.path}/finmate_transactions.csv');
-      await file.writeAsString(csv);
+      if (csv.trim().isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Belum ada transaksi yang bisa diekspor.')));
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final day = DateTime.now().toIso8601String().substring(0, 10);
+      final file = File('${dir.path}/finmate_transactions_$day.csv');
+      await file.writeAsString(csv, flush: true);
       if (!mounted) return;
-      await showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Ekspor berhasil'),
-          content: Text(
-              'Riwayat transaksi berhasil diekspor ke CSV:\n\n${file.path}'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Tutup')),
-          ],
-        ),
-      );
+      final result = await SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path, mimeType: 'text/csv')],
+        subject: 'FinMate - Riwayat Transaksi',
+        text: 'File CSV riwayat transaksi FinMate ($day). '
+            'Simpan ke Files/Drive atau kirim lewat aplikasi pilihanmu.',
+      ));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result.status == ShareResultStatus.dismissed
+            ? 'Ekspor dibatalkan. Kamu bisa mencoba lagi kapan saja.'
+            : 'File CSV berhasil dibagikan. Cek Files/Drive atau aplikasi '
+                'yang kamu pilih tadi.'),
+      ));
     } on PremiumRequiredException catch (e) {
       if (!mounted) return;
       await showDialog(
@@ -422,7 +431,7 @@ class _ExportTileState extends ConsumerState<_ExportTile> {
         ),
         title: const Text('Ekspor Data (CSV)'),
         subtitle: Text(widget.isPremium
-            ? 'Unduh seluruh riwayat transaksi kamu'
+            ? 'Simpan atau bagikan seluruh riwayat transaksi (CSV)'
             : 'Fitur khusus pengguna Premium'),
         trailing: _busy
             ? const SizedBox(

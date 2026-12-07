@@ -169,10 +169,43 @@ class _TxnState extends ConsumerState<TransactionsScreen> {
                             ],
                           ),
                         ),
+                        confirmDismiss: (_) async {
+                          return await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: const Text('Hapus transaksi?'),
+                                  content: Text(
+                                      'Transaksi "${t.merchant ?? t.categoryName ?? '-'}" akan dihapus permanen.'),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(c, false),
+                                        child: const Text('Batal')),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              scheme.error,
+                                          foregroundColor:
+                                              scheme.onError),
+                                      onPressed: () =>
+                                          Navigator.pop(c, true),
+                                      child: const Text('Hapus'),
+                                    ),
+                                  ],
+                                ),
+                              ) ??
+                              false;
+                        },
                         onDismissed: (_) async {
                           try {
                             await ref.read(apiProvider).deleteTxn(t.id);
                             refreshAll(ref);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content:
+                                          Text('Transaksi dihapus.')));
+                            }
                           } catch (e) {
                             if (context.mounted) showFriendlyError(context, e);
                             refreshAll(ref);

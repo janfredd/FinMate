@@ -37,12 +37,25 @@ create index if not exists idx_txn_user_date on transactions(user_id, date desc)
 create table if not exists budgets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
-  category_id uuid not null references categories(id) on delete cascade,
+  category_id uuid references categories(id) on delete set null,
   amount numeric(14,2) not null check (amount > 0),
   period text default 'monthly' check (period in ('monthly','weekly')),
   start_date date not null,
-  end_date date not null
+  end_date date not null,
+  budget_type text not null default 'expense'
+    check (budget_type in ('expense','savings')),
+  title text,
+  saved_amount numeric(14,2) not null default 0
+    check (saved_amount >= 0)
 );
+
+-- Upgrade an existing budgets table (safe to run on older installs).
+alter table budgets add column if not exists budget_type text not null
+  default 'expense';
+alter table budgets add column if not exists title text;
+alter table budgets add column if not exists saved_amount numeric(14,2)
+  not null default 0;
+alter table budgets alter column category_id drop not null;
 
 create table if not exists oauth_tokens (
   id uuid primary key default gen_random_uuid(),

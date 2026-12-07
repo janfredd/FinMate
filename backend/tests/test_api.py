@@ -54,8 +54,31 @@ def test_budget_and_ai():
         "category_id": cid, "amount": 1000000, "period": "monthly",
         "start_date": "2026-10-01", "end_date": "2026-10-31"})
     assert r.status_code == 201, r.text
+    bid = r.json()["id"]
     assert client.get("/budgets", headers=h).status_code == 200
     r = client.post("/ai/chat", headers=h,
-                    json={"question": "How much did I spend?"})
+                    json={"question": "Berapa sisa budget pengeluaranku?"})
     assert r.status_code == 200 and r.json()["answer"]
     assert client.get("/insights", headers=h).status_code == 200
+    assert client.delete(f"/budgets/{bid}", headers=h).status_code == 200
+
+
+def test_savings_budget_and_ai_context():
+    h = _auth()
+    r = client.post("/budgets", headers=h, json={
+        "amount": 5000000, "period": "monthly", "budget_type": "savings",
+        "title": "Tabungan Nikah", "saved_amount": 1500000,
+        "start_date": "2026-01-01", "end_date": "2026-12-31"})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["budget_type"] == "savings"
+    assert body["title"] == "Tabungan Nikah"
+    assert body["spent"] == 1500000
+    r = client.put(f"/budgets/{body['id']}", headers=h, json={
+        "amount": 5000000, "period": "monthly", "budget_type": "savings",
+        "title": "Tabungan Nikah", "saved_amount": 2000000,
+        "start_date": "2026-01-01", "end_date": "2026-12-31"})
+    assert r.status_code == 200 and r.json()["spent"] == 2000000
+    r = client.post("/ai/chat", headers=h,
+                    json={"question": "Bagaimana progres tabungan nikahku?"})
+    assert r.status_code == 200 and r.json()["answer"]

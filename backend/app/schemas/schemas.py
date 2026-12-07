@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 # ---- Auth ----
 class RegisterIn(BaseModel):
@@ -58,11 +58,28 @@ class TxnOut(TxnIn):
 
 # ---- Budgets ----
 class BudgetIn(BaseModel):
-    category_id: str
+    category_id: str | None = None
     amount: float = Field(gt=0)
     period: str = Field(default="monthly", pattern="^(monthly|weekly)$")
     start_date: date
     end_date: date
+    budget_type: str = Field(default="expense", pattern="^(expense|savings)$")
+    title: str | None = None
+    saved_amount: float = Field(default=0.0, ge=0)
+
+    @model_validator(mode="after")
+    def _validate_kind(self):
+        if self.budget_type == "expense":
+            if not self.category_id:
+                raise ValueError(
+                    "Kategori wajib dipilih untuk budget pengeluaran.")
+            # Savings-only field is meaningless for expense budgets.
+            self.saved_amount = 0.0
+        else:
+            self.saved_amount = max(0.0, self.saved_amount or 0.0)
+            if not (self.title or "").strip():
+                self.title = "Tabungan"
+        return self
 
 class BudgetOut(BudgetIn):
     id: str

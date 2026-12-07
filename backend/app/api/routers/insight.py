@@ -33,6 +33,30 @@ def breakdown(uid: str = Depends(get_current_user_id), db: Session = Depends(get
                           total=float(r[1])) for r in rows]
 
 # ---- Budgets ----
+def _fallback_category_id(db: Session, uid: str) -> str:
+    """Savings goals don't need a category; keep the column populated for
+    databases created before category_id became optional."""
+    c = (db.query(Category).filter(func.lower(Category.name) == "others")
+         .first())
+    if not c:
+        c = (db.query(Category)
+             .filter((Category.is_default == True) |  # noqa: E712
+                     (Category.user_id == uid)).first())
+    if not c:
+        c = Category(name="Others", is_default=True)
+        db.add(c)
+        db.commit()
+        db.refresh(c)
+    return c.id
+
+
+def _normalise_budget(body: BudgetIn, db: Session, uid: str) -> dict:
+    data = body.model_dump()
+    if data.get("budget_type") == "savings" and not data.get("category_id"):
+        data["category_id"] = _fallback_category_id(db, uid)
+    return data
+
+
 def _bout(db: Session, uid: str, b: Budget) -> BudgetOut:
     spent = spend_for(db, uid, b)
     pct = spent / float(b.amount) * 100 if float(b.amount) else 0
@@ -40,6 +64,8 @@ def _bout(db: Session, uid: str, b: Budget) -> BudgetOut:
     return BudgetOut(id=b.id, user_id=b.user_id, category_id=b.category_id,
                      amount=float(b.amount), period=b.period,
                      start_date=b.start_date, end_date=b.end_date,
+                     budget_type=b.budget_type or "expense",
+                     title=b.title, saved_amount=float(b.saved_amount or 0),
                      spent=spent, pct=pct, category_name=c.name if c else None)
 
 @router.get("/budgets", response_model=list[BudgetOut])
@@ -49,7 +75,7 @@ def list_budgets(uid: str = Depends(get_current_user_id), db: Session = Depends(
 @router.post("/budgets", response_model=BudgetOut, status_code=201)
 def create_budget(body: BudgetIn, uid: str = Depends(get_current_user_id),
                   db: Session = Depends(get_db)):
-    b = Budget(user_id=uid, **body.model_dump())
+    b = Budget(user_id=uid, **_normalise_budget(body, db, uid))
     db.add(b)
     db.commit()
     db.refresh(b)
@@ -62,12 +88,22 @@ def update_budget(bid: str, body: BudgetIn, uid: str = Depends(get_current_user_
     b = db.query(Budget).filter_by(id=bid, user_id=uid).first()
     if not b:
         raise HTTPException(404, "Budget not found")
-    for k, v in body.model_dump().items():
+    for k, v in _normalise_budget(body, db, uid).items():
         setattr(b, k, v)
     db.commit()
     db.refresh(b)
     check_and_notify(db, uid, b)
     return _bout(db, uid, b)
+
+@router.delete("/budgets/{bid}")
+def delete_budget(bid: str, uid: str = Depends(get_current_user_id),
+                  db: Session = Depends(get_db)):
+    b = db.query(Budget).filter_by(id=bid, user_id=uid).first()
+    if not b:
+        raise HTTPException(404, "Budget not found")
+    db.delete(b)
+    db.commit()
+    return {"message": "Deleted"}
 
 # ---- AI ----
 @router.get("/insights", response_model=list[InsightOut])

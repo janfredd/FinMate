@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import '../../core/receipt_parser.dart';
 import '../../core/api_client.dart';
+import '../../core/format.dart';
 import '../../core/ui_kit.dart';
 import '../../data/models/models.dart';
 import '../providers/providers.dart';
@@ -48,7 +49,7 @@ class _AddState extends ConsumerState<AddTxnScreen> {
     final e = widget.edit;
     if (e != null) {
       type = e.type;
-      amount.text = e.amount.toString();
+      amount.text = rupiahInputText(e.amount);
       merchant.text = e.merchant ?? '';
       note.text = e.note ?? '';
       catId = e.categoryId;
@@ -142,12 +143,10 @@ class _AddState extends ConsumerState<AddTxnScreen> {
   }
 
   Future<void> _save() async {
-    final parsedAmount =
-        double.tryParse(amount.text.trim().replaceAll(',', '.'));
+    final parsedAmount = parseRupiahInput(amount.text);
     if (parsedAmount == null || parsedAmount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content:
-              Text('Masukkan nominal yang valid, contoh: 6,78 atau 6.78')));
+          content: Text('Masukkan nominal yang valid, contoh: 25.000')));
       return;
     }
     setState(() => busy = true);
@@ -178,6 +177,46 @@ class _AddState extends ConsumerState<AddTxnScreen> {
     }
   }
 
+  Future<void> _delete() async {
+    final t = widget.edit;
+    if (t == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Hapus transaksi?'),
+        content: const Text(
+            'Transaksi ini akan dihapus permanen dan tidak bisa dikembalikan.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Batal')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(c).colorScheme.error,
+                foregroundColor: Theme.of(c).colorScheme.onError),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => busy = true);
+    try {
+      await ref.read(apiProvider).deleteTxn(t.id);
+      refreshAll(ref);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Transaksi berhasil dihapus.')));
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) showFriendlyError(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _pickDate() async {
     final d = await showDatePicker(
       context: context,
@@ -199,7 +238,7 @@ class _AddState extends ConsumerState<AddTxnScreen> {
             Text(widget.edit != null ? 'Edit transaksi' : 'Tambah transaksi'),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.only(right: 4),
             child: IconButton(
               tooltip: 'Scan struk',
               style: IconButton.styleFrom(
@@ -210,6 +249,19 @@ class _AddState extends ConsumerState<AddTxnScreen> {
               onPressed: _scan,
             ),
           ),
+          if (widget.edit != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: IconButton(
+                tooltip: 'Hapus transaksi',
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.error.withValues(alpha: 0.12),
+                  foregroundColor: scheme.error,
+                ),
+                icon: const Icon(Icons.delete_outline_rounded),
+                onPressed: busy ? null : _delete,
+              ),
+            ),
         ],
       ),
       body: SingleChildScrollView(
@@ -264,7 +316,7 @@ class _AddState extends ConsumerState<AddTxnScreen> {
                     ),
                     decoration: const InputDecoration(
                       labelText: 'Nominal',
-                      hintText: '0',
+                      hintText: 'Contoh: 25.000',
                       prefixText: 'Rp ',
                       prefixIcon: Icon(Icons.payments_outlined),
                     ),

@@ -111,6 +111,8 @@ class ApiService {
       ? _d.post('/budgets', data: body)
       : _d.put('/budgets/$id', data: body);
 
+  Future<void> deleteBudget(String id) => _d.delete('/budgets/$id');
+
   Future<String> chat(String q) async {
     try {
       final r = await _d.post('/ai/chat', data: {'question': q});
