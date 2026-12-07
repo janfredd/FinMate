@@ -1,6 +1,10 @@
 from datetime import date, datetime
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
+# Backend columns are numeric(20,2); keep a friendly upper bound so absurd
+# values fail validation instead of hitting a database overflow error.
+MAX_AMOUNT = 1_000_000_000_000_000  # 1 kuadriliun
+
 # ---- Auth ----
 class RegisterIn(BaseModel):
     email: EmailStr
@@ -43,7 +47,7 @@ class CategoryOut(BaseModel):
 # ---- Transactions ----
 class TxnIn(BaseModel):
     type: str = Field(pattern="^(income|expense)$")
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_AMOUNT)
     category_id: str | None = None
     date: date
     merchant: str | None = None
@@ -59,13 +63,13 @@ class TxnOut(TxnIn):
 # ---- Budgets ----
 class BudgetIn(BaseModel):
     category_id: str | None = None
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_AMOUNT)
     period: str = Field(default="monthly", pattern="^(monthly|weekly)$")
     start_date: date
     end_date: date
     budget_type: str = Field(default="expense", pattern="^(expense|savings)$")
     title: str | None = None
-    saved_amount: float = Field(default=0.0, ge=0)
+    saved_amount: float = Field(default=0.0, ge=0, le=MAX_AMOUNT)
 
     @model_validator(mode="after")
     def _validate_kind(self):

@@ -24,7 +24,7 @@ create table if not exists transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
   type text not null check (type in ('income','expense')),
-  amount numeric(14,2) not null check (amount > 0),
+  amount numeric(20,2) not null check (amount > 0),
   category_id uuid references categories(id) on delete set null,
   date date not null,
   merchant text,
@@ -38,14 +38,14 @@ create table if not exists budgets (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
   category_id uuid references categories(id) on delete set null,
-  amount numeric(14,2) not null check (amount > 0),
+  amount numeric(20,2) not null check (amount > 0),
   period text default 'monthly' check (period in ('monthly','weekly')),
   start_date date not null,
   end_date date not null,
   budget_type text not null default 'expense'
     check (budget_type in ('expense','savings')),
   title text,
-  saved_amount numeric(14,2) not null default 0
+  saved_amount numeric(20,2) not null default 0
     check (saved_amount >= 0)
 );
 
@@ -53,9 +53,15 @@ create table if not exists budgets (
 alter table budgets add column if not exists budget_type text not null
   default 'expense';
 alter table budgets add column if not exists title text;
-alter table budgets add column if not exists saved_amount numeric(14,2)
+alter table budgets add column if not exists saved_amount numeric(20,2)
   not null default 0;
 alter table budgets alter column category_id drop not null;
+
+-- Widen amount columns so nominal up to triliunan is accepted (safe on
+-- existing installs; numeric(20,2) supports up to ~10^18).
+alter table transactions alter column amount type numeric(20,2);
+alter table budgets alter column amount type numeric(20,2);
+alter table budgets alter column saved_amount type numeric(20,2);
 
 create table if not exists oauth_tokens (
   id uuid primary key default gen_random_uuid(),

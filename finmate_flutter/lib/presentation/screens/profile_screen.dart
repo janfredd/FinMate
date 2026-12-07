@@ -137,14 +137,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   trailing: Switch.adaptive(
                     value: isDark,
                     onChanged: (value) {
-                      ref.read(themeProvider.notifier).state =
-                          value ? ThemeMode.dark : ThemeMode.light;
+                      ref.read(themeProvider.notifier).setMode(
+                          value ? ThemeMode.dark : ThemeMode.light);
                     },
                   ),
-                  onTap: () {
-                    ref.read(themeProvider.notifier).state =
-                        isDark ? ThemeMode.light : ThemeMode.dark;
-                  },
+                  onTap: () => ref.read(themeProvider.notifier).toggle(),
                 ),
               ),
               const SizedBox(height: 20),

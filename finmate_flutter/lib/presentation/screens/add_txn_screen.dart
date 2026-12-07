@@ -106,6 +106,30 @@ class _AddState extends ConsumerState<AddTxnScreen> {
                 subtitle: const Text('Pilih gambar struk / mutasi m-banking'),
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.secondary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded,
+                        size: 18, color: scheme.secondary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'OCR paling akurat untuk struk/nota cetak. Nota dengan '
+                        'tulisan tangan belum bisa dibaca otomatis — isi '
+                        'nominalnya manual ya.',
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ]),
           ),
         );
@@ -121,17 +145,24 @@ class _AddState extends ConsumerState<AddTxnScreen> {
       final res = await rec.processImage(InputImage.fromFilePath(img.path));
       await rec.close();
       final p = parseReceipt(res.text); // <5s on-device target
-      if (p.total != null) amount.text = p.total.toString();
+      if (p.total != null) amount.text = rupiahInputText(p.total!);
       if (p.merchant != null) merchant.text = p.merchant!;
       if (p.date != null) {
         date = DateTime.tryParse(p.date!) ?? date;
       }
       if (p.type != null) type = p.type!;
-      source = 'Receipt';
+      final readable = res.text.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length >=
+              6 &&
+          (p.total != null || p.merchant != null);
+      if (readable) source = 'Receipt';
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('OCR selesai — cek lagi nilainya ya.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(readable
+              ? 'OCR selesai — cek lagi nilainya ya.'
+              : 'Teks tidak terbaca. Kalau notanya tulisan tangan, isi '
+                  'nominalnya manual ya.'),
+        ));
       }
     } catch (e) {
       if (mounted) {
@@ -146,7 +177,13 @@ class _AddState extends ConsumerState<AddTxnScreen> {
     final parsedAmount = parseRupiahInput(amount.text);
     if (parsedAmount == null || parsedAmount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Masukkan nominal yang valid, contoh: 25.000')));
+          content: Text(
+              'Masukkan nominal yang valid, contoh: 25.000 atau 1 triliun')));
+      return;
+    }
+    if (parsedAmount > maxRupiahInput) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Nominal terlalu besar. Maksimal Rp1.000.000.000.000.000.')));
       return;
     }
     setState(() => busy = true);
@@ -316,7 +353,7 @@ class _AddState extends ConsumerState<AddTxnScreen> {
                     ),
                     decoration: const InputDecoration(
                       labelText: 'Nominal',
-                      hintText: 'Contoh: 25.000',
+                      hintText: 'Contoh: 25.000 atau 1 triliun',
                       prefixText: 'Rp ',
                       prefixIcon: Icon(Icons.payments_outlined),
                     ),

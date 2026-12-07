@@ -434,7 +434,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                         if (parsedAmount == null || parsedAmount <= 0) {
                           ScaffoldMessenger.of(c).showSnackBar(const SnackBar(
                               content: Text(
-                                  'Masukkan nominal yang valid, contoh: 500.000')));
+                                  'Masukkan nominal yang valid, contoh: 500.000 atau 1 triliun')));
+                          return;
+                        }
+                        if (parsedAmount > maxRupiahInput) {
+                          ScaffoldMessenger.of(c).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'Nominal terlalu besar. Maksimal Rp1.000.000.000.000.000.')));
                           return;
                         }
                         if (type == 'expense' && catId == null) {
@@ -542,6 +548,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           ScaffoldMessenger.of(c).showSnackBar(const SnackBar(
                               content: Text(
                                   'Masukkan nominal setoran yang valid.')));
+                          return;
+                        }
+                        if (b.savedAmount + parsed > maxRupiahInput) {
+                          ScaffoldMessenger.of(c).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'Total tabungan terlalu besar. Maksimal Rp1.000.000.000.000.000.')));
                           return;
                         }
                         setS(() => saving = true);

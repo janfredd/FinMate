@@ -4,8 +4,9 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_db, get_current_user_id
 from app.models.models import Insight, User
 from app.schemas.schemas import (VoiceParseIn, VoiceParseOut, ChatIn, ChatOut)
-from app.services.ai_service import (parse_voice_transaction, ask_ai,
-                                     build_context)
+from app.services.ai_service import (OFF_TOPIC_REPLY, ask_ai,
+                                     build_context, is_finance_question,
+                                     parse_voice_transaction)
 
 router = APIRouter()
 
@@ -16,6 +17,12 @@ async def ai_chat(body: ChatIn, uid: str = Depends(get_current_user_id),
     user = db.query(User).filter_by(id=uid).first()
     if not user:
         raise HTTPException(404, "User not found")
+
+    # Keep the assistant inside personal-finance / FinMate topics. Obvious
+    # off-topic messages (math, sports, trivia, etc.) are answered with a
+    # redirect without calling the model, so they cannot slip through.
+    if not is_finance_question(body.question):
+        return ChatOut(answer=OFF_TOPIC_REPLY)
 
     if not user.is_premium:
         today = date.today()
@@ -33,9 +40,10 @@ async def ai_chat(body: ChatIn, uid: str = Depends(get_current_user_id),
         user.last_ai_message_date = today
 
     ctx = build_context(db, uid)
-    prompt = ("Konteks lengkap keuangan pengguna dari aplikasi FinMate "
-              "(profil, ringkasan, budget pengeluaran, budget tabungan, "
-              "kategori, dan transaksi terakhir):\n"
+    prompt = ("Kamu menjawab HANYA berdasarkan konteks keuangan FinMate di "
+              "bawah ini dan hanya untuk pertanyaan seputar keuangan "
+              "pengguna atau fitur FinMate. Kalau pertanyaan di luar topik, "
+              "tolak dengan sopan tanpa menjawab isinya.\n\n"
               f"{ctx}\n\n"
               f"Pertanyaan pengguna: {body.question}")
     answer = await ask_ai(prompt)

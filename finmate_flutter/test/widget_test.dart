@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:finmate/core/format.dart';
 import 'package:finmate/core/receipt_parser.dart';
 
 void main() {
@@ -11,6 +12,15 @@ void main() {
 
   test('amount parser handles USD', () {
     expect(parseAmount('Total \$12.34'), closeTo(12.34, 0.001));
+  });
+
+  test('amount input supports triliun/miliar/juta/ribu', () {
+    expect(parseRupiahInput('1 triliun'), 1000000000000);
+    expect(parseRupiahInput('900 miliar'), 900000000000);
+    expect(parseRupiahInput('1,5 juta'), 1500000);
+    expect(parseRupiahInput('250rb'), 250000);
+    expect(parseRupiahInput('1.000.000.000.000'), 1000000000000);
+    expect(parseRupiahInput('Rp 900.000.000.000'), 900000000000);
   });
 
   test('parses m-banking transfer screenshot', () {

@@ -1,12 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
 import '../../data/datasources/api_service.dart';
 import '../../data/models/models.dart';
 
 final authStateProvider = StateProvider<bool>((_) => false);
-final themeProvider = StateProvider<ThemeMode>((_) => ThemeMode.light);
 final pendingPaymentOrderProvider = StateProvider<String?>((_) => null);
+
+// Persists the user's theme choice so dark mode survives app restarts.
+class ThemeController extends StateNotifier<ThemeMode> {
+  ThemeController(super.state);
+
+  static const _prefsKey = 'theme_mode';
+
+  Future<void> _persist(ThemeMode mode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          _prefsKey, mode == ThemeMode.dark ? 'dark' : 'light');
+    } catch (_) {
+      // Persisting is best-effort; the in-memory choice still applies.
+    }
+  }
+
+  void setMode(ThemeMode mode) {
+    if (state == mode) return;
+    state = mode;
+    _persist(mode);
+  }
+
+  void toggle() => setMode(
+      state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark);
+
+  static Future<ThemeMode> loadSaved() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_prefsKey) == 'dark'
+          ? ThemeMode.dark
+          : ThemeMode.light;
+    } catch (_) {
+      return ThemeMode.light;
+    }
+  }
+}
+
+final themeProvider =
+    StateNotifierProvider<ThemeController, ThemeMode>((_) =>
+        ThemeController(ThemeMode.light));
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient();

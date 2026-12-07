@@ -20,7 +20,13 @@ Future<void> main() async {
     // Run without FCM in dev/emulator.
   }
   await NotificationService.init();
-  runApp(const ProviderScope(child: FinMateApp()));
+  final savedTheme = await ThemeController.loadSaved();
+  runApp(ProviderScope(
+    overrides: [
+      themeProvider.overrideWith((ref) => ThemeController(savedTheme)),
+    ],
+    child: const FinMateApp(),
+  ));
 }
 
 class FinMateApp extends ConsumerStatefulWidget {

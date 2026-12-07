@@ -39,6 +39,36 @@ def _migrate_budget_columns():
                 conn.execute(text(stmt))
 
 
+def _migrate_amount_precision():
+    """Widen amount columns to numeric(20,2) for triliunan-scale values.
+
+    SQLite stores numbers dynamically so only PostgreSQL needs the ALTER.
+    """
+    if engine.dialect.name != "postgresql":
+        return
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    targets = (
+        ("transactions", "amount"),
+        ("budgets", "amount"),
+        ("budgets", "saved_amount"),
+    )
+    with engine.begin() as conn:
+        for table, column in targets:
+            if table not in tables:
+                continue
+            col = next((c for c in inspector.get_columns(table)
+                        if c["name"] == column), None)
+            if col is None:
+                continue
+            precision = getattr(col["type"], "precision", None)
+            if precision is not None and precision >= 20:
+                continue
+            conn.execute(text(
+                f"ALTER TABLE {table} ALTER COLUMN {column} "
+                "TYPE NUMERIC(20,2)"))
+
+
 def _cron_import():
     # Cron: every 15 min import Gmail for all connected users.
     from app.core.deps import SessionLocal
@@ -58,6 +88,7 @@ def _cron_import():
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _migrate_budget_columns()
+    _migrate_amount_precision()
     scheduler.add_job(_cron_import, "interval", minutes=15, id="gmail_import")
     scheduler.start()
     yield

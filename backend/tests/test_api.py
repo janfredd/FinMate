@@ -82,3 +82,23 @@ def test_savings_budget_and_ai_context():
     r = client.post("/ai/chat", headers=h,
                     json={"question": "Bagaimana progres tabungan nikahku?"})
     assert r.status_code == 200 and r.json()["answer"]
+
+
+def test_large_amounts_and_offtopic_guard():
+    h = _auth()
+    cid = client.get("/categories", headers=h).json()[0]["id"]
+    for amount in (900_000_000_000, 1_000_000_000_000):
+        r = client.post("/transactions", headers=h, json={
+            "type": "income", "amount": amount, "category_id": cid,
+            "date": "2026-10-01"})
+        assert r.status_code == 201, r.text
+        assert r.json()["amount"] == amount
+    s = client.get("/dashboard/summary", headers=h).json()
+    assert s["total_income"] >= 1_900_000_000_000
+
+    # Off-topic questions must be redirected, not answered.
+    for question in ("Menurutmu siapa GOAT, Ronaldo atau Messi?",
+                     "1 + 1 berapa?"):
+        r = client.post("/ai/chat", headers=h, json={"question": question})
+        assert r.status_code == 200, r.text
+        assert "keuangan" in r.json()["answer"].lower()
