@@ -11,7 +11,7 @@ class NotificationService {
 
   static Future<void> init() async {
     if (_initialized) return;
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('@drawable/ic_notification');
     const darwin = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -58,7 +58,7 @@ class NotificationService {
         channelDescription: 'Ringkasan insight keuangan dari FinMate',
         importance: Importance.high,
         priority: Priority.high,
-        icon: '@mipmap/ic_launcher',
+        icon: '@drawable/ic_notification',
       ),
       iOS: DarwinNotificationDetails(),
       macOS: DarwinNotificationDetails(),

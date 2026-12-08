@@ -50,7 +50,7 @@ class _AiState extends ConsumerState<AiScreen> {
                   icon: Icons.smart_toy_rounded,
                   title: 'Hai, aku FinMate AI',
                   message:
-                      'Tanya soal pola pengeluaranmu, sisa budget, atau tips nabung. Aku siap bantu!',
+                      'Aku cuma bahas keuanganmu di FinMate. Tanya soal pola pengeluaran, sisa budget, atau tips nabung, ya!',
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
@@ -151,7 +151,7 @@ class _AiState extends ConsumerState<AiScreen> {
                     controller: input,
                     textInputAction: TextInputAction.send,
                     decoration: const InputDecoration(
-                      hintText: 'Tanya apa aja...',
+                      hintText: 'Tanya soal keuanganmu...',
                       prefixIcon: Icon(Icons.chat_bubble_outline_rounded),
                     ),
                     onSubmitted: (_) => _send(),

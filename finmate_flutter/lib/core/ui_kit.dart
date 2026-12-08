@@ -367,16 +367,12 @@ class FinLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final radius = BorderRadius.circular(size * 0.28);
     final mark = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [scheme.primary, scheme.tertiary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(size * 0.34),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
             color: scheme.primary.withValues(alpha: 0.3),
@@ -385,8 +381,15 @@ class FinLogo extends StatelessWidget {
           ),
         ],
       ),
-      child: Icon(Icons.account_balance_wallet_rounded,
-          color: scheme.onPrimary, size: size * 0.48),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Image.asset(
+          'assets/images/logo_icon.png',
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          semanticLabel: 'Logo FinMate',
+        ),
+      ),
     );
     if (!showName) return mark;
     return Row(

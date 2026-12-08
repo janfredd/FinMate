@@ -2,7 +2,7 @@
 
 Android-only Flutter app + Python FastAPI backend + Supabase (PostgreSQL).
 Features: manual/Email/OCR transaction input, dashboard, budgets + FCM alerts,
-AI Financial Assistant (Gemini), Gmail auto-import, account deletion.
+AI Financial Assistant (Groq), Gmail auto-import, account deletion.
 Clean Architecture (presentation/domain/data) on mobile, REST+JSON backend.
 
 ## Project structure
@@ -14,7 +14,7 @@ FinMate/
     app/core/                 # config (.env), security (bcrypt/JWT/Fernet), deps (DB+auth)
     app/models/models.py      # SQLAlchemy: users/transactions/categories/budgets/oauth_tokens/insights
     app/schemas/schemas.py    # Pydantic request/response
-    app/services/             # parsers, gmail, budget+FCM, AI/Gemini
+    app/services/             # parsers, gmail, budget+FCM, AI (Groq)
     app/api/routers/          # auth, finance (txn+category), insight (dashboard/budget/AI/gmail)
     app/db/supabase_schema.sql
     tests/test_api.py         # pytest endpoint tests
@@ -66,6 +66,12 @@ flutter test
 flutter build apk --release   # distribute APK directly (no Play Store)
 ```
 
+Brand assets: the launcher icon + splash are generated from
+`assets/images/IMG_0597.jpg`. Regenerate with
+`python tool/generate_brand_assets.py` (needs Pillow), then
+`dart run flutter_launcher_icons` and `dart run flutter_native_splash:create`.
+The release APK is copied to `dist/FinMate-<version>-release.apk`.
+
 Android config:
 - `android/app/build.gradle`: `minSdk 26`, `compileSdk 34`.
 - `android/app/src/main/AndroidManifest.xml`: add
@@ -97,3 +103,18 @@ Premium), `POST /ai/chat`, `GET /insights?refresh=true`.
 - Targets: dashboard <2s, OCR <5s (on-device), AI <10s; graceful loading/error/empty states everywhere.
 - TLS 1.2+ (hosting-enforced), bcrypt, encrypted OAuth tokens, data minimization
   (only unread bank mails, amounts/merchant/date), user can revoke Gmail + delete all data.
+
+## AI scope guard
+
+`POST /ai/chat` is deliberately limited to personal finance and FinMate usage
+(defense in depth):
+
+1. A deterministic allowlist + off-topic/injection check rejects out-of-scope
+   messages before Groq is called. Chat is stateless, so earlier turns cannot
+   be used to pull the assistant out of role.
+2. The system prompt refuses trivia, general knowledge, role changes, and
+   prompt leaks, and tells the model to answer only `LUAR_TOPIK` when unsure.
+3. The backend replaces that sentinel with a friendly finance-only redirect, so
+   even a model slip cannot surface an off-topic answer.
+
+Tests: `pytest -q backend/tests/test_ai_guard.py` (no network required).
